@@ -10,11 +10,13 @@
 
 #define T(s) obs_module_text(s)
 
-static const char *styles[] = {"Slash",    "Chevron", "Hex",   "Shatter",   "Stripes", "Glitch",   "Melt",
-			       "Dissolve", "Zoom",    "Sweep", "Shockwave", "Doors",   "LogoWipe", "Panels"};
+static const char *styles[] = {"Slash",    "Chevron", "Hex",       "Shatter",   "Stripes", "Glitch",   "Melt",
+			       "Dissolve", "Zoom",    "Sweep",     "Shockwave", "Doors",   "LogoWipe", "Panels",
+			       "Flip",     "Circuit", "TeamSplit", "Countdown", "Killfeed"};
 #define STYLE_COUNT ((int)(sizeof(styles) / sizeof(*styles)))
 #define STYLE_DOORS 11
 #define STYLE_LOGO 12
+#define STYLE_TEAM 16
 
 struct esports {
 	obs_source_t *source;
@@ -22,8 +24,8 @@ struct esports {
 	gs_effect_t *effect;
 	gs_eparam_t *p_a, *p_b, *p_progress, *p_aspect, *p_res, *p_dir, *p_c1, *p_c2, *p_glow, *p_seed, *p_logo,
 		*p_logo_alpha;
-	gs_image_file_t logo;
-	char *logo_path;
+	gs_image_file_t logo[2];
+	char *logo_path[2];
 	struct vec4 c1, c2;
 	struct vec2 dir;
 	int style, active_style, easing;
@@ -49,6 +51,23 @@ static float clamp01(float x)
 	return x < 0.0f ? 0.0f : x > 1.0f ? 1.0f : x;
 }
 
+static void load_logo(struct esports *es, int i, const char *path)
+{
+	if (es->logo_path[i] && strcmp(es->logo_path[i], path) == 0)
+		return;
+	bfree(es->logo_path[i]);
+	es->logo_path[i] = bstrdup(path);
+	obs_enter_graphics();
+	gs_image_file_free(&es->logo[i]);
+	obs_leave_graphics();
+	if (!*path)
+		return;
+	gs_image_file_init(&es->logo[i], path);
+	obs_enter_graphics();
+	gs_image_file_init_texture(&es->logo[i]);
+	obs_leave_graphics();
+}
+
 static const char *es_get_name(void *unused)
 {
 	UNUSED_PARAMETER(unused);
@@ -68,20 +87,8 @@ static void es_update(void *data, obs_data_t *s)
 	es->logo_size = (float)obs_data_get_double(s, "logo_size") / 100.0f;
 	es->logo_all = obs_data_get_bool(s, "logo_all");
 
-	const char *logo = obs_data_get_string(s, "logo");
-	if (!es->logo_path || strcmp(es->logo_path, logo) != 0) {
-		bfree(es->logo_path);
-		es->logo_path = bstrdup(logo);
-		obs_enter_graphics();
-		gs_image_file_free(&es->logo);
-		obs_leave_graphics();
-		if (*logo) {
-			gs_image_file_init(&es->logo, logo);
-			obs_enter_graphics();
-			gs_image_file_init_texture(&es->logo);
-			obs_leave_graphics();
-		}
-	}
+	load_logo(es, 0, obs_data_get_string(s, "logo"));
+	load_logo(es, 1, obs_data_get_string(s, "logo2"));
 
 	const char *sound = obs_data_get_string(s, "sound");
 	obs_data_t *ms = obs_data_create();
@@ -137,43 +144,57 @@ static void es_destroy(void *data)
 	obs_source_release(es->sound);
 	obs_enter_graphics();
 	gs_effect_destroy(es->effect);
-	gs_image_file_free(&es->logo);
+	for (int i = 0; i < 2; i++) {
+		gs_image_file_free(&es->logo[i]);
+		bfree(es->logo_path[i]);
+	}
 	obs_leave_graphics();
-	bfree(es->logo_path);
 	bfree(es);
 }
 
-static void draw_logo(struct esports *es, float t, uint32_t cx, uint32_t cy)
+static void draw_image(struct esports *es, gs_image_file_t *img, float x, float y, float h, float alpha, float rot)
 {
-	gs_texture_t *tex = es->logo.texture;
-	bool stinger = es->active_style == STYLE_LOGO;
-	if (!tex || !(stinger || es->active_style == STYLE_DOORS || es->logo_all))
+	if (!img->texture)
+		return;
+	float w = h * (float)img->cx / (float)img->cy;
+	gs_matrix_push();
+	gs_matrix_translate3f(x, y, 0.0f);
+	gs_matrix_rotaa4f(0.0f, 0.0f, 1.0f, rot);
+	gs_matrix_translate3f(-w * 0.5f, -h * 0.5f, 0.0f);
+	gs_effect_set_texture(es->p_logo, img->texture);
+	gs_effect_set_float(es->p_logo_alpha, alpha);
+	while (gs_effect_loop(es->effect, "DrawLogo"))
+		gs_draw_sprite(img->texture, 0, (uint32_t)w, (uint32_t)h);
+	gs_matrix_pop();
+}
+
+static void draw_logos(struct esports *es, float t, uint32_t cx, uint32_t cy)
+{
+	int st = es->active_style;
+	bool stinger = st == STYLE_LOGO, team = st == STYLE_TEAM;
+	if (!(stinger || team || st == STYLE_DOORS || es->logo_all))
 		return;
 
-	float in = stinger ? 0.12f : 0.3f;
+	float in = stinger ? 0.12f : team ? 0.2f : 0.3f;
 	float alpha = fminf(clamp01((t - in) / 0.1f), clamp01((1.0f - in - t) / 0.1f));
 	if (alpha <= 0.0f)
 		return;
 
 	float k = clamp01((t - in) / 0.15f);
-	float scale = 0.6f + 0.4f * k + 0.15f * sinf(k * (float)M_PI);
-	float h = (float)cy * es->logo_size;
-	float w = h * (float)es->logo.cx / (float)es->logo.cy;
+	float h = (float)cy * es->logo_size * (0.6f + 0.4f * k + 0.15f * sinf(k * (float)M_PI));
+	float x = (float)cx * 0.5f, y = (float)cy * 0.5f;
 
 	gs_blend_state_push();
 	gs_enable_blending(true);
 	gs_blend_function(GS_BLEND_SRCALPHA, GS_BLEND_INVSRCALPHA);
-	gs_matrix_push();
-	gs_matrix_translate3f((float)cx * 0.5f, (float)cy * 0.5f, 0.0f);
-	if (stinger)
-		gs_matrix_rotaa4f(0.0f, 0.0f, 1.0f, (k - 1.0f) * (float)M_PI);
-	gs_matrix_scale3f(scale, scale, 1.0f);
-	gs_matrix_translate3f(-w * 0.5f, -h * 0.5f, 0.0f);
-	gs_effect_set_texture(es->p_logo, tex);
-	gs_effect_set_float(es->p_logo_alpha, alpha);
-	while (gs_effect_loop(es->effect, "DrawLogo"))
-		gs_draw_sprite(tex, 0, (uint32_t)w, (uint32_t)h);
-	gs_matrix_pop();
+	if (team) {
+		float dx = es->dir.x * 0.45f * (float)cy, dy = es->dir.y * 0.45f * (float)cy;
+		draw_image(es, &es->logo[0], x - dx, y - dy, h * 0.8f, alpha, 0.0f);
+		draw_image(es, es->logo[1].texture ? &es->logo[1] : &es->logo[0], x + dx, y + dy, h * 0.8f, alpha,
+			   0.0f);
+	} else {
+		draw_image(es, &es->logo[0], x, y, h, alpha, stinger ? (k - 1.0f) * (float)M_PI : 0.0f);
+	}
 	gs_blend_state_pop();
 }
 
@@ -197,7 +218,7 @@ static void es_draw(void *data, gs_texture_t *a, gs_texture_t *b, float t, uint3
 	while (gs_effect_loop(es->effect, styles[es->active_style]))
 		gs_draw_sprite(NULL, 0, cx, cy);
 
-	draw_logo(es, p, cx, cy);
+	draw_logos(es, p, cx, cy);
 }
 
 static void es_video_render(void *data, gs_effect_t *effect)
@@ -306,6 +327,8 @@ static obs_properties_t *es_properties(void *data)
 	obs_properties_add_float_slider(pp, "glow", T("Glow"), 0.0, 10.0, 0.1);
 	obs_properties_add_path(pp, "logo", T("Logo"), OBS_PATH_FILE, "Images (*.png *.jpg *.jpeg *.bmp *.gif *.webp)",
 				NULL);
+	obs_properties_add_path(pp, "logo2", T("Logo2"), OBS_PATH_FILE,
+				"Images (*.png *.jpg *.jpeg *.bmp *.gif *.webp)", NULL);
 	obs_properties_add_float_slider(pp, "logo_size", T("LogoSize"), 5.0, 100.0, 1.0);
 	obs_properties_add_bool(pp, "logo_all", T("LogoAll"));
 	obs_properties_add_path(pp, "sound", T("Sound"), OBS_PATH_FILE, "Audio (*.wav *.mp3 *.ogg *.flac *.m4a)", NULL);

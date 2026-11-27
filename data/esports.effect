@@ -348,6 +348,106 @@ float4 PSPanels(VertData v_in) : TARGET
 	return float4(lerp(c.rgb, pc, cov), lerp(c.a, 1.0, cov));
 }
 
+float4 PSFlip(VertData v_in) : TARGET
+{
+	float2 p = aspectP(v_in.uv) / (1.0 - 0.25 * sin(PI * progress));
+	float useB = step(0.5, progress);
+	float th = (progress - useB) * PI;
+	float cs = cos(th);
+	float sn = sin(th);
+	float den = 2.0 * cs - p.x * sn;
+	float x = p.x * 2.0 / den;
+	float2 q = float2(x, p.y * (2.0 + x * sn) / 2.0);
+	float inside = step(0.0, den) * step(abs(q.x), aspect * 0.5) * step(abs(q.y), 0.5);
+	float4 c = lerp(SA(toUV(q)), SB(toUV(q)), useB);
+	c.rgb *= 0.55 + 0.45 * abs(cs);
+	float e = min(aspect * 0.5 - abs(q.x), 0.5 - abs(q.y));
+	c.rgb += color1.rgb * exp(-e / 0.01) * sin(PI * progress);
+	return lerp(float4(lerp(color1.rgb, color2.rgb, v_in.uv.x) * 0.25, 1.0), c, inside);
+}
+
+float4 PSCircuit(VertData v_in) : TARGET
+{
+	float rows = 12.0;
+	float2 g = aspectP(v_in.uv) * rows;
+	float2 id = floor(g);
+	float2 f = g - id - 0.5;
+	float D = saturate(axisU((id + 0.5) / rows)) * 0.7 + hash12(id + seed) * 0.3;
+	float tl = saturate((progress - D * 0.55) / 0.25);
+	float fl = saturate((progress - D * 0.55 - 0.2) / 0.25);
+	float hz = step(0.5, hash12(id * 1.7 + seed));
+	float along = lerp(f.y, f.x, hz) + 0.5;
+	float trace = exp(-abs(lerp(f.x, f.y, hz)) / 0.05) * step(along, tl) * step(0.001, tl);
+	float node = exp(-length(f) / 0.08) * step(0.5, tl);
+	float sq = max(abs(f.x), abs(f.y));
+	float4 c = lerp(SA(v_in.uv), SB(v_in.uv), step(sq, fl * 0.52));
+	c.rgb += (color1.rgb * trace + color2.rgb * node) * (1.0 - fl) * 1.5;
+	c.rgb += color1.rgb * exp(-abs(sq - fl * 0.52) / 0.03) * sin(PI * fl);
+	return c;
+}
+
+float4 PSTeamSplit(VertData v_in) : TARGET
+{
+	float2 p = aspectP(v_in.uv);
+	float2 t = perp(dir);
+	float w = dot(p, t);
+	float s = dot(p, dir) + w * 0.3;
+	float E = ext(t) + 0.05;
+	float x1 = saturate(progress / 0.3);
+	float x2 = saturate((progress - 0.7) / 0.3);
+	float cl = (1.0 - (1.0 - x1) * (1.0 - x1)) * (1.0 - x2 * x2);
+	float side = aaStep(0.0, s);
+	float left = (1.0 - side) * aaStep(lerp(E, -E, cl), w);
+	float right = side * (1.0 - aaStep(lerp(-E, E, cl), w));
+	float stripe = 0.85 + 0.15 * step(0.5, frac((w - s) * 8.0));
+	float4 c = sceneAt(v_in.uv);
+	c = lerp(c, float4(color1.rgb * stripe, 1.0), left);
+	c = lerp(c, float4(color2.rgb * stripe, 1.0), right);
+	c.rgb += glowF(s) * cl;
+	return c;
+}
+
+float4 PSCountdown(VertData v_in) : TARGET
+{
+	float2 p = aspectP(v_in.uv);
+	float4 c = lerp(SA(v_in.uv), SB(v_in.uv), step(0.75, progress));
+	float hud = smoothstep(0.0, 0.08, progress) * (1.0 - smoothstep(0.72, 0.8, progress));
+	float q = saturate((progress - 0.1) / 0.6);
+	float left = 5.0 - floor(q * 5.0);
+	float tick = exp(-frac(q * 5.0) * 6.0) * step(0.001, q) * step(q, 0.999);
+	float2 b = p / float2(aspect * 0.3, 0.035);
+	float inBar = step(abs(b.x), 1.0) * step(abs(b.y), 1.0);
+	float segf = frac((b.x + 1.0) * 2.5);
+	float filled = step(floor((b.x + 1.0) * 2.5), left - 1.0) * step(0.06, segf) * step(segf, 0.94);
+	float3 col = lerp(color2.rgb, color1.rgb, step(3.0, left)) * (1.0 + tick * 0.6);
+	c.rgb *= 1.0 - 0.55 * hud;
+	c.rgb = lerp(c.rgb, float3(0.03, 0.03, 0.05), step(abs(p.y), 0.09) * hud * 0.7);
+	c.rgb += color1.rgb * exp(-abs(abs(p.y) - 0.09) / 0.003) * hud;
+	c.rgb = lerp(c.rgb, col, filled * inBar * hud);
+	c.rgb += col * (0.25 * inBar * (1.0 - filled) + tick * 0.15) * hud;
+	float x = (progress - 0.75) * 30.0;
+	c.rgb = lerp(c.rgb, float3(1.0, 1.0, 1.0), exp(-x * x));
+	return c;
+}
+
+float4 PSKillfeed(VertData v_in) : TARGET
+{
+	float2 p = aspectP(v_in.uv);
+	float2 t = perp(dir);
+	float N = 5.0;
+	float wn = saturate(dot(p, t) / (2.0 * ext(t)) + 0.5);
+	float bi = floor(min(wn, 0.9999) * N);
+	float ly = frac(wn * N);
+	float cov = sweepCover(1.0 - axisU(p) + (ly - 0.5) * 0.08, bi / (N - 1.0) * 0.3);
+	float a1 = saturate(progress * 2.0);
+	float a2 = 1.0 - saturate(progress * 2.0 - 1.0);
+	float2 off = dir * 0.3 / float2(aspect, 1.0);
+	float4 c = lerp(SA(v_in.uv + off * a1 * a1), SB(v_in.uv - off * a2 * a2), step(0.5, progress));
+	float3 bc = lerp(color1.rgb, color2.rgb, wrapm(bi, 2.0)) * (1.0 - 0.6 * step(0.96, ly));
+	bc += 0.35 * step(ly, 0.1);
+	return float4(lerp(c.rgb, bc, cov), lerp(c.a, 1.0, cov));
+}
+
 float4 PSLogo(VertData v_in) : TARGET
 {
 	float4 c = logo_tex.Sample(textureSampler, v_in.uv);
@@ -370,4 +470,9 @@ TECH(Shockwave, PSShockwave)
 TECH(Doors, PSDoors)
 TECH(LogoWipe, PSLogoWipe)
 TECH(Panels, PSPanels)
+TECH(Flip, PSFlip)
+TECH(Circuit, PSCircuit)
+TECH(TeamSplit, PSTeamSplit)
+TECH(Countdown, PSCountdown)
+TECH(Killfeed, PSKillfeed)
 TECH(DrawLogo, PSLogo)
