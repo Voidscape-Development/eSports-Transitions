@@ -1,15 +1,17 @@
 {
-    "display_name": "Plugin Template for OBS",
+    "display_name": "eSports Style",
     "id": "00000000-0000-0000-0000-000000000000",
     "version": "1.0.0",
-    "authors": ["Your Name"],
-    "name": "plugintemplate-for-obs",
-    "description": "A plugin template to build plugins from.",
-    "long_description": "A template plugin for OBS Studio that can be used as a starting point for developing new plugins.",
+    "authors": [
+        "Voidscape Development"
+    ],
+    "name": "esports-style",
+    "description": "eSports style scene transitions for OBS Studio.",
+    "long_description": "A single OBS transition with 14 broadcast-style effects: wipes, glitches, shatters, stingers and more, with team colours, logo and sound support.",
     "urls": {
-        "repository": "<URL TO YOUR REPOSITORY>",
-        "website": "<URL TO YOUR WEBSITE>",
-        "support": "<URL TO YOUR SUPPORT PAGE>"
+        "repository": "https://github.com/Voidscape-Development/eSports-Transitions",
+        "website": "https://github.com/Voidscape-Development/eSports-Transitions",
+        "support": "https://github.com/Voidscape-Development/eSports-Transitions"
     },
     "has_banner": false,
     "has_icon": false

@@ -1,0 +1,373 @@
+// eSports Style transitions. One technique per style, all sharing these uniforms.
+uniform float4x4 ViewProj;
+uniform texture2d tex_a;
+uniform texture2d tex_b;
+uniform texture2d logo_tex;
+uniform float progress;
+uniform float aspect;
+uniform float2 res;
+uniform float2 dir;
+uniform float4 color1;
+uniform float4 color2;
+uniform float glow;
+uniform float seed;
+uniform float logo_alpha;
+
+sampler_state textureSampler {
+	Filter = Linear;
+	AddressU = Clamp;
+	AddressV = Clamp;
+};
+
+struct VertData {
+	float4 pos : POSITION;
+	float2 uv : TEXCOORD0;
+};
+
+VertData VSDefault(VertData v_in)
+{
+	VertData v_out;
+	v_out.pos = mul(float4(v_in.pos.xyz, 1.0), ViewProj);
+	v_out.uv = v_in.uv;
+	return v_out;
+}
+
+#define PI 3.14159265
+
+float4 SA(float2 uv) { return tex_a.Sample(textureSampler, uv); }
+float4 SB(float2 uv) { return tex_b.Sample(textureSampler, uv); }
+float2 aspectP(float2 uv) { return (uv - 0.5) * float2(aspect, 1.0); }
+float2 toUV(float2 p) { return p / float2(aspect, 1.0) + 0.5; }
+float2 perp(float2 d) { return float2(-d.y, d.x); }
+float ext(float2 d) { return 0.5 * (abs(d.x) * aspect + abs(d.y)); }
+float wrapm(float x, float y) { return x - y * floor(x / y); }
+float2 wrapm2(float2 x, float2 y) { return x - y * floor(x / y); }
+float glowF(float d) { return exp(-abs(d) / max(glow, 0.0005)); }
+float aaStep(float e, float x) { return smoothstep(e - 0.0015, e + 0.0015, x); }
+float axisU(float2 p) { return dot(p, dir) / (2.0 * ext(dir)) + 0.5; }
+float4 sceneAt(float2 uv) { return lerp(SA(uv), SB(uv), step(0.5, progress)); }
+
+float hash12(float2 p)
+{
+	float3 p3 = frac(float3(p.x, p.y, p.x) * 0.1031);
+	p3 += dot(p3, p3.yzx + 33.33);
+	return frac((p3.x + p3.y) * p3.z);
+}
+
+// Two-phase cover: slides in during the first half, slides out during the second.
+float sweepCover(float u, float d)
+{
+	float k;
+	if (progress < 0.5) {
+		k = lerp(-0.1, 1.1, saturate((progress * 2.0 - d) / 0.7));
+		return 1.0 - aaStep(k, u);
+	}
+	k = lerp(-0.1, 1.1, saturate((progress * 2.0 - 1.0 - d) / 0.7));
+	return aaStep(k, u);
+}
+
+float4 PSSlash(VertData v_in) : TARGET
+{
+	float2 p = aspectP(v_in.uv);
+	float m = ext(dir) + glow * 6.0 + 0.01;
+	float d = lerp(-m, m, progress) - dot(p, dir);
+	float4 c = lerp(SA(v_in.uv), SB(v_in.uv), aaStep(0.0, d));
+	c.rgb += color1.rgb * glowF(d) * 1.5 + color2.rgb * glowF(d - glow * 3.0) * 0.8;
+	c.rgb = lerp(c.rgb, float3(1.0, 1.0, 1.0), exp(-abs(d) / max(glow * 0.15, 0.0005)));
+	return c;
+}
+
+float4 PSChevron(VertData v_in) : TARGET
+{
+	float2 p = aspectP(v_in.uv);
+	float W = 0.6;
+	float s = dot(p, dir) - abs(dot(p, perp(dir))) * 0.6;
+	float lo = -ext(dir) - 0.6 * ext(perp(dir));
+	float v = lerp(lo, ext(dir) + W, progress) - s;
+	float k = v / (W / 3.0);
+	float fill = step(frac(k), 0.65) * step(0.0, v) * step(v, W);
+	float4 c = lerp(SA(v_in.uv), SB(v_in.uv), aaStep(0.0, v));
+	c.rgb = lerp(c.rgb, lerp(color1.rgb, color2.rgb, wrapm(floor(k), 2.0)), fill);
+	c.rgb += color1.rgb * glowF(v);
+	return c;
+}
+
+float hexDist(float2 p)
+{
+	p = abs(p);
+	return max(dot(p, float2(0.5, 0.8660254)), p.x);
+}
+
+float4 PSHex(VertData v_in) : TARGET
+{
+	float2 p = aspectP(v_in.uv) * 9.0;
+	float2 r = float2(1.0, 1.7320508);
+	float2 a = wrapm2(p, r) - r * 0.5;
+	float2 b = wrapm2(p - r * 0.5, r) - r * 0.5;
+	float2 gv = dot(a, a) < dot(b, b) ? a : b;
+	float2 id = p - gv;
+	float D = saturate(length(id) / (length(float2(aspect, 1.0)) * 4.5)) * 0.75 + hash12(id + seed) * 0.25;
+	float lp = saturate((progress - D * 0.6) / 0.4);
+	float hd = hexDist(gv);
+	float rad = lp * 0.53;
+	float4 c = lerp(SA(v_in.uv), SB(v_in.uv), smoothstep(hd - 0.015, hd + 0.015, rad));
+	c.rgb += color1.rgb * exp(-abs(hd - rad) / 0.03) * sin(PI * lp) * 1.5;
+	c.rgb = lerp(c.rgb, color2.rgb, smoothstep(0.44, 0.5, hd) * sin(PI * progress) * 0.8);
+	return c;
+}
+
+float triEdge(float2 f, float diagA, float k)
+{
+	if (diagA > 0.5) {
+		if (k < 0.5)
+			return min(min(f.y, 1.0 - f.x), (f.x - f.y) * 0.7071);
+		return min(min(f.x, 1.0 - f.y), (f.y - f.x) * 0.7071);
+	}
+	if (k < 0.5)
+		return min(min(f.x, f.y), (1.0 - f.x - f.y) * 0.7071);
+	return min(min(1.0 - f.x, 1.0 - f.y), (f.x + f.y - 1.0) * 0.7071);
+}
+
+float2 triCentroid(float diagA, float k)
+{
+	if (diagA > 0.5)
+		return k < 0.5 ? float2(0.6667, 0.3333) : float2(0.3333, 0.6667);
+	return k < 0.5 ? float2(0.3333, 0.3333) : float2(0.6667, 0.6667);
+}
+
+float4 PSShatter(VertData v_in) : TARGET
+{
+	float rows = 7.0;
+	float2 g = aspectP(v_in.uv) * rows;
+	float2 base = floor(g);
+	float m = ext(dir) * rows;
+	float2 hitUV = float2(-1.0, -1.0);
+	float hitEdge = 1.0;
+	float hitLp = 0.0;
+	for (int j = -2; j <= 2; j++) {
+		for (int i = -2; i <= 2; i++) {
+			float2 id = base + float2(float(i), float(j));
+			float diagA = step(0.5, hash12(id + seed));
+			for (int k = 0; k < 2; k++) {
+				float kf = float(k);
+				float2 cen = id + triCentroid(diagA, kf);
+				float rnd = hash12(cen * 1.37 + seed);
+				float D = saturate((dot(cen, dir) + m) / (2.0 * m)) * 0.7 + rnd * 0.3;
+				float lp = saturate((progress - D * 0.5) / 0.5);
+				float sc = 1.0 - lp;
+				if (sc > 0.001 && hitUV.x < 0.0) {
+					float ang = lp * (rnd - 0.5) * 6.0;
+					float2 jit = float2(hash12(cen + 3.1), hash12(cen + 7.7)) - 0.5;
+					float2 q = g - cen - lp * lp * (dir + jit * 1.2);
+					float cs = cos(ang);
+					float sn = sin(ang);
+					float2 x = cen + float2(q.x * cs + q.y * sn, q.y * cs - q.x * sn) / sc;
+					float e = triEdge(x - id, diagA, kf);
+					if (e > 0.0) {
+						hitUV = toUV(x / rows);
+						hitEdge = e;
+						hitLp = lp;
+					}
+				}
+			}
+		}
+	}
+	float4 c = SA(clamp(hitUV, 0.0, 1.0));
+	c.rgb = lerp(c.rgb, color1.rgb, hitLp * 0.25);
+	c.rgb += color1.rgb * exp(-hitEdge / 0.012) * smoothstep(0.0, 0.1, progress);
+	return lerp(SB(v_in.uv), c, step(0.0, hitUV.x));
+}
+
+float4 PSStripes(VertData v_in) : TARGET
+{
+	float2 p = aspectP(v_in.uv);
+	float2 pd = perp(dir);
+	float N = 6.0;
+	float bi = floor(clamp(dot(p, pd) / (2.0 * ext(pd)) + 0.5, 0.0, 0.9999) * N);
+	float u = axisU(p);
+	float cov = sweepCover(u, bi / (N - 1.0) * 0.3);
+	float3 band = lerp(color1.rgb, color2.rgb, wrapm(bi, 2.0)) * (0.8 + 0.2 * u);
+	float4 c = sceneAt(v_in.uv);
+	return float4(lerp(c.rgb, band, cov), lerp(c.a, 1.0, cov));
+}
+
+float4 PSGlitch(VertData v_in) : TARGET
+{
+	float2 uv = v_in.uv;
+	float inten = sin(PI * progress);
+	float st = floor(progress * 24.0) + seed;
+	float2 blk = floor(uv * float2(6.0, 18.0));
+	float2 blk2 = floor(uv * float2(14.0, 40.0));
+	float r1 = hash12(blk + st);
+	float r2 = hash12(blk2 + st * 1.3);
+	float2 shift = float2(0.0, 0.0);
+	shift.x = step(1.0 - inten * 0.6, r1) * (hash12(blk + st + 5.0) - 0.5) * 0.25 * inten;
+	shift.y = step(1.0 - inten * 0.3, r2) * (r2 - 0.5) * 0.05 * inten;
+	float useB = step(hash12(blk2 * 1.7 + st), smoothstep(0.25, 0.75, progress));
+	float2 sp = uv + shift;
+	float2 ca = dir * 0.025 * inten;
+	float4 c0 = lerp(SA(sp), SB(sp), useB);
+	float4 c;
+	c.r = lerp(SA(sp + ca).r, SB(sp + ca).r, useB);
+	c.g = c0.g;
+	c.b = lerp(SA(sp - ca).b, SB(sp - ca).b, useB);
+	c.a = c0.a;
+	c.rgb *= 1.0 - 0.2 * inten * wrapm(floor(uv.y * res.y * 0.5), 2.0);
+	c.rgb = lerp(c.rgb, color1.rgb, step(1.0 - inten * 0.15, hash12(blk2 + st * 2.1)) * 0.7);
+	return c;
+}
+
+float4 PSMelt(VertData v_in) : TARGET
+{
+	float2 uv = v_in.uv;
+	float col = floor(uv.x * res.x / 6.0);
+	float sp = lerp(hash12(float2(col, seed)), hash12(float2(floor(col / 8.0), seed + 1.0)), 0.6);
+	float m = pow(saturate(progress * 1.5 - sp * 0.5), 1.6) * 1.3;
+	float L = 0.3 * sin(PI * progress) + 0.001;
+	float y = uv.y - m;
+	float f = saturate(-y / L);
+	float4 bS = SB(uv);
+	float4 sm = lerp(SA(float2(uv.x, 0.08 * (1.0 - f))), bS, f * f);
+	sm.rgb = lerp(sm.rgb, color1.rgb, 0.35 * (1.0 - f) * step(0.001, progress));
+	float4 c = lerp(sm, SA(float2(uv.x, max(y, 0.0))), step(0.0, y));
+	return lerp(c, bS, step(L, -y));
+}
+
+float4 PSDissolve(VertData v_in) : TARGET
+{
+	float2 uv = v_in.uv;
+	float bs = lerp(1.0, 48.0, sin(PI * progress));
+	float2 cell = (floor(uv * res / bs) + 0.5) * bs / res;
+	float2 did = floor(uv * res / 24.0);
+	float r = hash12(did + seed);
+	float thr = progress * 1.2 - 0.1;
+	float4 c = lerp(SA(cell), SB(cell), step(r, thr));
+	float edge = 1.0 - smoothstep(0.0, 0.08, abs(r - thr));
+	c.rgb = lerp(c.rgb, color1.rgb, edge * 0.85);
+	c.rgb += color2.rgb * edge * 0.3 * step(0.5, hash12(did * 3.1 + floor(progress * 30.0)));
+	return c;
+}
+
+float4 PSZoom(VertData v_in) : TARGET
+{
+	float t1 = saturate(progress * 2.0);
+	float t2 = 1.0 - saturate(progress * 2.0 - 1.0);
+	float useB = step(0.5, progress);
+	float z = lerp(1.0 + 2.5 * t1 * t1, 1.0 + 2.5 * t2 * t2, useB);
+	float inten = sin(PI * progress);
+	float2 cv = v_in.uv - 0.5;
+	float4 acc = float4(0.0, 0.0, 0.0, 0.0);
+	for (int i = 0; i < 10; i++) {
+		float2 suv = 0.5 + cv * (1.0 - float(i) * 0.012 * inten) / z;
+		acc += lerp(SA(suv), SB(suv), useB);
+	}
+	float4 c = acc / 10.0;
+	float2 pa = cv * float2(aspect, 1.0);
+	float ang = atan2(pa.y, pa.x + 0.00001);
+	float lines = step(0.82, hash12(float2(floor(ang * 60.0), floor(progress * 30.0) + seed)));
+	lines *= smoothstep(0.15, 0.6, length(pa)) * inten;
+	c.rgb = lerp(c.rgb, lerp(float3(1.0, 1.0, 1.0), color1.rgb, 0.4), lines * 0.8);
+	float x = (progress - 0.5) * 9.0;
+	c.rgb = lerp(c.rgb, float3(1.0, 1.0, 1.0), exp(-x * x) * 0.9);
+	return c;
+}
+
+float4 PSSweep(VertData v_in) : TARGET
+{
+	float2 p = aspectP(v_in.uv);
+	float m = ext(dir) + 0.3;
+	float d = dot(p, dir) - lerp(-m, m, progress);
+	float4 c = sceneAt(v_in.uv);
+	float w = max(glow, 0.003) * 3.0;
+	float lum = dot(c.rgb, float3(0.299, 0.587, 0.114));
+	c.rgb += color1.rgb * exp(-abs(d) / (w * 2.0)) * (0.6 + lum);
+	c.rgb = lerp(c.rgb, float3(1.0, 1.0, 1.0), exp(-(d * d) / (w * w * 0.08)));
+	float x = (progress - 0.5) * 14.0;
+	c.rgb = lerp(c.rgb, lerp(float3(1.0, 1.0, 1.0), color2.rgb, 0.2), exp(-x * x));
+	return c;
+}
+
+float4 PSShockwave(VertData v_in) : TARGET
+{
+	float2 p = aspectP(v_in.uv);
+	float rr = length(p);
+	float d = rr - progress * (length(float2(aspect, 1.0)) * 0.5 + 0.15);
+	float w = 0.08;
+	float wave = exp(-(d * d) / (w * w)) * sin(PI * progress);
+	float2 du = (p / max(rr, 0.0001)) * (-d / w) * wave * 0.05 / float2(aspect, 1.0);
+	float2 ca = du * 0.5;
+	float2 uv = v_in.uv + du;
+	float4 a = float4(SA(uv + ca).r, SA(uv).g, SA(uv - ca).b, SA(uv).a);
+	float4 b = float4(SB(uv + ca).r, SB(uv).g, SB(uv - ca).b, SB(uv).a);
+	float4 c = lerp(b, a, smoothstep(-0.005, 0.005, d));
+	c.rgb += color1.rgb * exp(-abs(d) / max(glow, 0.002)) * sin(PI * progress) * 1.5;
+	c.rgb += color2.rgb * wave * 0.3;
+	return c;
+}
+
+float4 PSDoors(VertData v_in) : TARGET
+{
+	float shake = exp(-(progress - 0.4) * 30.0) * step(0.4, progress) * 0.012;
+	float sk = floor(progress * 60.0) + seed;
+	float2 uv = v_in.uv + (float2(hash12(float2(sk, 1.0)), hash12(float2(sk, 2.0))) - 0.5) * shake;
+	float2 p = aspectP(uv);
+	float w = dot(p, perp(dir));
+	float uu = axisU(p) + w * 0.25;
+	float x1 = saturate(progress / 0.4);
+	float x2 = saturate((progress - 0.6) / 0.4);
+	float cl = x1 * x1 * (1.0 - x2 * x2 * (3.0 - 2.0 * x2));
+	float hw = lerp(-0.2, 0.52, cl);
+	float left = 1.0 - aaStep(hw, uu);
+	float right = aaStep(1.0 - hw, uu);
+	float stripe = 0.85 + 0.15 * step(0.5, frac(uu * 10.0 + w * 10.0));
+	float4 c = sceneAt(uv);
+	c = lerp(c, float4(color2.rgb * stripe, 1.0), right);
+	c = lerp(c, float4(color1.rgb * stripe, 1.0), left);
+	c.rgb += (glowF(uu - hw) + glowF(uu - 1.0 + hw)) * step(0.001, cl) * 0.8;
+	return c;
+}
+
+float4 PSLogoWipe(VertData v_in) : TARGET
+{
+	float2 p = aspectP(v_in.uv);
+	float u = axisU(p) + dot(p, perp(dir)) * 0.15;
+	float4 c = sceneAt(v_in.uv);
+	c = lerp(c, float4(color2.rgb, 1.0), sweepCover(u, 0.0));
+	return lerp(c, float4(color1.rgb, 1.0), sweepCover(u, 0.25));
+}
+
+float4 PSPanels(VertData v_in) : TARGET
+{
+	float N = 8.0;
+	float idx = floor(clamp(v_in.uv.x, 0.0, 0.9999) * N);
+	float cov = sweepCover(v_in.uv.y, idx / (N - 1.0) * 0.3);
+	float fx = frac(v_in.uv.x * N);
+	float3 pc = lerp(color1.rgb, color2.rgb, wrapm(idx, 2.0)) * (0.75 + 0.25 * (1.0 - v_in.uv.y));
+	pc *= 1.0 - 0.5 * (step(fx, 0.01) + step(0.99, fx));
+	float4 c = sceneAt(v_in.uv);
+	return float4(lerp(c.rgb, pc, cov), lerp(c.a, 1.0, cov));
+}
+
+float4 PSLogo(VertData v_in) : TARGET
+{
+	float4 c = logo_tex.Sample(textureSampler, v_in.uv);
+	c.a *= logo_alpha;
+	return c;
+}
+
+#define TECH(name, ps) technique name { pass { vertex_shader = VSDefault(v_in); pixel_shader = ps(v_in); } }
+TECH(Slash, PSSlash)
+TECH(Chevron, PSChevron)
+TECH(Hex, PSHex)
+TECH(Shatter, PSShatter)
+TECH(Stripes, PSStripes)
+TECH(Glitch, PSGlitch)
+TECH(Melt, PSMelt)
+TECH(Dissolve, PSDissolve)
+TECH(Zoom, PSZoom)
+TECH(Sweep, PSSweep)
+TECH(Shockwave, PSShockwave)
+TECH(Doors, PSDoors)
+TECH(LogoWipe, PSLogoWipe)
+TECH(Panels, PSPanels)
+TECH(DrawLogo, PSLogo)
