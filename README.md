@@ -1,8 +1,8 @@
 # eSports Style
 
-An OBS Studio transition plugin with broadcast-style eSports effects, all inside a single **eSports Style** transition.
+An OBS Studio transition plugin with broadcast-style eSports effects. It adds two transitions: **eSports Style** for scene changes and **eSports Replay** for replays and highlights.
 
-## Styles
+## eSports Style
 
 | Style | Description |
 |---|---|
@@ -27,7 +27,27 @@ An OBS Studio transition plugin with broadcast-style eSports effects, all inside
 | Kill-feed Slide | Angled banners stack in and push the scene out |
 | Random | Picks a different style each time |
 
+## eSports Replay
+
+| Style | Description |
+|---|---|
+| Rewind Scrub | VHS-style tracking, roll and noise with a blinking ◀◀ icon |
+| Slow-Mo Freeze | Scene freezes, desaturates and vignettes, then bursts into the replay with a color flash |
+| Replay Badge Wipe | Angled banner sweeps across, pausing mid-screen with your logo (e.g. a REPLAY badge) |
+| Lens Focus Pull | Blur out with light leaks, replay comes into focus |
+| Camera Shutter | Iris blades close in team colors, flash, then open on the replay |
+| Frame Strip | Scene shrinks into a film strip frame that slides to the next frame |
+| Instant Replay Box | Scene shrinks into a glowing corner box while the replay fills the screen |
+| Spotlight Burst | Spotlight closes in, then bursts open with rays |
+| Highlight Reel Spin | Scenes spin past on a reel and lock onto the replay |
+| Fast-Forward Return | Directional speed blur, streaks and a ▶▶ icon back to live |
+| Live Snap | Red LIVE pulse rings and dot, glitch cut, red border flash |
+| Random | Picks a different style each time |
+
 ## Settings
+
+Both transitions share the same settings (Team 2 Logo is eSports Style only).
+
 
 - **Style** and **Easing** (Linear, Smooth, Snappy, Ease Out)
 - **Primary / Secondary Color** (team colors)

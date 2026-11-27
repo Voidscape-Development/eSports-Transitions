@@ -10,15 +10,45 @@
 
 #define T(s) obs_module_text(s)
 
-static const char *styles[] = {"Slash",    "Chevron", "Hex",       "Shatter",   "Stripes", "Glitch",   "Melt",
-			       "Dissolve", "Zoom",    "Sweep",     "Shockwave", "Doors",   "LogoWipe", "Panels",
-			       "Flip",     "Circuit", "TeamSplit", "Countdown", "Killfeed"};
-#define STYLE_COUNT ((int)(sizeof(styles) / sizeof(*styles)))
-#define STYLE_DOORS 11
-#define STYLE_LOGO 12
-#define STYLE_TEAM 16
+enum { LOGO_OPT, LOGO_POP, LOGO_SPIN, LOGO_TEAM };
+struct style {
+	const char *name;
+	int logo;
+};
+struct style_set {
+	const struct style *styles;
+	int count;
+	bool team;
+};
+
+static const struct style esports_styles[] = {{"Slash"},
+					      {"Chevron"},
+					      {"Hex"},
+					      {"Shatter"},
+					      {"Stripes"},
+					      {"Glitch"},
+					      {"Melt"},
+					      {"Dissolve"},
+					      {"Zoom"},
+					      {"Sweep"},
+					      {"Shockwave"},
+					      {"Doors", LOGO_POP},
+					      {"LogoWipe", LOGO_SPIN},
+					      {"Panels"},
+					      {"Flip"},
+					      {"Circuit"},
+					      {"TeamSplit", LOGO_TEAM},
+					      {"Countdown"},
+					      {"Killfeed"}};
+static const struct style replay_styles[] = {{"Rewind"},    {"Freeze"}, {"Badge", LOGO_POP}, {"Focus"}, {"Shutter"},
+					     {"FilmStrip"}, {"Pip"},    {"Spotlight"},       {"Reel"},  {"FastForward"},
+					     {"LiveSnap"}};
+#define SET(arr, team) {arr, (int)(sizeof(arr) / sizeof(*arr)), team}
+static const struct style_set esports_set = SET(esports_styles, true);
+static const struct style_set replay_set = SET(replay_styles, false);
 
 struct esports {
+	const struct style_set *set;
 	obs_source_t *source;
 	obs_source_t *sound;
 	gs_effect_t *effect;
@@ -68,12 +98,6 @@ static void load_logo(struct esports *es, int i, const char *path)
 	obs_leave_graphics();
 }
 
-static const char *es_get_name(void *unused)
-{
-	UNUSED_PARAMETER(unused);
-	return T("eSportsStyle");
-}
-
 static void es_update(void *data, obs_data_t *s)
 {
 	struct esports *es = data;
@@ -102,7 +126,7 @@ static void es_update(void *data, obs_data_t *s)
 	es->has_sound = *sound != 0;
 }
 
-static void *es_create(obs_data_t *settings, obs_source_t *source)
+static void *es_create(obs_data_t *settings, obs_source_t *source, const struct style_set *set)
 {
 	char *file = obs_module_file("esports.effect");
 	obs_enter_graphics();
@@ -115,6 +139,7 @@ static void *es_create(obs_data_t *settings, obs_source_t *source)
 	}
 
 	struct esports *es = bzalloc(sizeof(*es));
+	es->set = set;
 	es->source = source;
 	es->effect = effect;
 #define P(name) gs_effect_get_param_by_name(effect, name)
@@ -170,9 +195,9 @@ static void draw_image(struct esports *es, gs_image_file_t *img, float x, float 
 
 static void draw_logos(struct esports *es, float t, uint32_t cx, uint32_t cy)
 {
-	int st = es->active_style;
-	bool stinger = st == STYLE_LOGO, team = st == STYLE_TEAM;
-	if (!(stinger || team || st == STYLE_DOORS || es->logo_all))
+	int mode = es->set->styles[es->active_style].logo;
+	bool stinger = mode == LOGO_SPIN, team = mode == LOGO_TEAM;
+	if (mode == LOGO_OPT && !es->logo_all)
 		return;
 
 	float in = stinger ? 0.12f : team ? 0.2f : 0.3f;
@@ -215,7 +240,7 @@ static void es_draw(void *data, gs_texture_t *a, gs_texture_t *b, float t, uint3
 	gs_effect_set_vec4(es->p_c2, &es->c2);
 	gs_effect_set_float(es->p_glow, es->glow);
 	gs_effect_set_float(es->p_seed, es->seed);
-	while (gs_effect_loop(es->effect, styles[es->active_style]))
+	while (gs_effect_loop(es->effect, es->set->styles[es->active_style].name))
 		gs_draw_sprite(NULL, 0, cx, cy);
 
 	draw_logos(es, p, cx, cy);
@@ -286,7 +311,8 @@ static void es_enum_all(void *data, obs_source_enum_proc_t cb, void *param)
 static void es_start(void *data)
 {
 	struct esports *es = data;
-	es->active_style = es->style < 0 ? rand() % STYLE_COUNT : es->style % STYLE_COUNT;
+	int n = es->set->count;
+	es->active_style = es->style < 0 ? rand() % n : es->style % n;
 	es->seed = (float)(rand() % 1000) / 10.0f;
 	if (es->sound_active)
 		obs_source_media_restart(es->sound);
@@ -302,16 +328,15 @@ static void es_stop(void *data)
 	es->sound_active = false;
 }
 
-static obs_properties_t *es_properties(void *data)
+static obs_properties_t *es_properties(const struct style_set *set)
 {
-	UNUSED_PARAMETER(data);
 	obs_properties_t *pp = obs_properties_create();
 	char key[32];
 
 	obs_property_t *p = obs_properties_add_list(pp, "style", T("Style"), OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
 	obs_property_list_add_int(p, T("Style.Random"), -1);
-	for (int i = 0; i < STYLE_COUNT; i++) {
-		snprintf(key, sizeof(key), "Style.%s", styles[i]);
+	for (int i = 0; i < set->count; i++) {
+		snprintf(key, sizeof(key), "Style.%s", set->styles[i].name);
 		obs_property_list_add_int(p, T(key), i);
 	}
 
@@ -327,8 +352,9 @@ static obs_properties_t *es_properties(void *data)
 	obs_properties_add_float_slider(pp, "glow", T("Glow"), 0.0, 10.0, 0.1);
 	obs_properties_add_path(pp, "logo", T("Logo"), OBS_PATH_FILE, "Images (*.png *.jpg *.jpeg *.bmp *.gif *.webp)",
 				NULL);
-	obs_properties_add_path(pp, "logo2", T("Logo2"), OBS_PATH_FILE,
-				"Images (*.png *.jpg *.jpeg *.bmp *.gif *.webp)", NULL);
+	if (set->team)
+		obs_properties_add_path(pp, "logo2", T("Logo2"), OBS_PATH_FILE,
+					"Images (*.png *.jpg *.jpeg *.bmp *.gif *.webp)", NULL);
 	obs_properties_add_float_slider(pp, "logo_size", T("LogoSize"), 5.0, 100.0, 1.0);
 	obs_properties_add_bool(pp, "logo_all", T("LogoAll"));
 	obs_properties_add_path(pp, "sound", T("Sound"), OBS_PATH_FILE, "Audio (*.wav *.mp3 *.ogg *.flac *.m4a)", NULL);
@@ -348,19 +374,46 @@ static void es_defaults(obs_data_t *s)
 	obs_data_set_default_int(s, "volume", 80);
 }
 
-struct obs_source_info esports_transition = {
-	.id = "esports_style_transition",
-	.type = OBS_SOURCE_TYPE_TRANSITION,
-	.get_name = es_get_name,
-	.create = es_create,
-	.destroy = es_destroy,
-	.update = es_update,
-	.get_properties = es_properties,
-	.get_defaults = es_defaults,
-	.video_render = es_video_render,
-	.audio_render = es_audio_render,
-	.enum_active_sources = es_enum_active,
-	.enum_all_sources = es_enum_all,
-	.transition_start = es_start,
-	.transition_stop = es_stop,
-};
+#define VARIANT(prefix, set_ptr, name_key)                                     \
+	static void *prefix##_create(obs_data_t *s, obs_source_t *src)        \
+	{                                                                      \
+		return es_create(s, src, set_ptr);                             \
+	}                                                                      \
+	static const char *prefix##_name(void *unused)                         \
+	{                                                                      \
+		UNUSED_PARAMETER(unused);                                      \
+		return T(name_key);                                            \
+	}                                                                      \
+	static obs_properties_t *prefix##_properties(void *unused)             \
+	{                                                                      \
+		UNUSED_PARAMETER(unused);                                      \
+		return es_properties(set_ptr);                                 \
+	}
+VARIANT(style, &esports_set, "eSportsStyle")
+VARIANT(replay, &replay_set, "eSportsReplay")
+
+void register_transitions(void)
+{
+	struct obs_source_info info = {
+		.id = "esports_style_transition",
+		.type = OBS_SOURCE_TYPE_TRANSITION,
+		.get_name = style_name,
+		.create = style_create,
+		.destroy = es_destroy,
+		.update = es_update,
+		.get_properties = style_properties,
+		.get_defaults = es_defaults,
+		.video_render = es_video_render,
+		.audio_render = es_audio_render,
+		.enum_active_sources = es_enum_active,
+		.enum_all_sources = es_enum_all,
+		.transition_start = es_start,
+		.transition_stop = es_stop,
+	};
+	obs_register_source(&info);
+	info.id = "esports_replay_transition";
+	info.get_name = replay_name;
+	info.create = replay_create;
+	info.get_properties = replay_properties;
+	obs_register_source(&info);
+}
