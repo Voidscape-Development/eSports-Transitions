@@ -10,7 +10,7 @@
 
 #define T(s) obs_module_text(s)
 
-enum { LOGO_OPT, LOGO_POP, LOGO_SPIN, LOGO_TEAM };
+enum { LOGO_OPT, LOGO_POP, LOGO_STING, LOGO_TEAM };
 struct style {
 	const char *name;
 	int logo;
@@ -33,7 +33,7 @@ static const struct style esports_styles[] = {{"Slash"},
 					      {"Sweep"},
 					      {"Shockwave"},
 					      {"Doors", LOGO_POP},
-					      {"LogoWipe", LOGO_SPIN},
+					      {"LogoWipe", LOGO_STING},
 					      {"Panels"},
 					      {"Flip"},
 					      {"Circuit"},
@@ -177,15 +177,13 @@ static void es_destroy(void *data)
 	bfree(es);
 }
 
-static void draw_image(struct esports *es, gs_image_file_t *img, float x, float y, float h, float alpha, float rot)
+static void draw_image(struct esports *es, gs_image_file_t *img, float x, float y, float h, float alpha)
 {
 	if (!img->texture)
 		return;
 	float w = h * (float)img->cx / (float)img->cy;
 	gs_matrix_push();
-	gs_matrix_translate3f(x, y, 0.0f);
-	gs_matrix_rotaa4f(0.0f, 0.0f, 1.0f, rot);
-	gs_matrix_translate3f(-w * 0.5f, -h * 0.5f, 0.0f);
+	gs_matrix_translate3f(x - w * 0.5f, y - h * 0.5f, 0.0f);
 	gs_effect_set_texture(es->p_logo, img->texture);
 	gs_effect_set_float(es->p_logo_alpha, alpha);
 	while (gs_effect_loop(es->effect, "DrawLogo"))
@@ -196,7 +194,7 @@ static void draw_image(struct esports *es, gs_image_file_t *img, float x, float 
 static void draw_logos(struct esports *es, float t, uint32_t cx, uint32_t cy)
 {
 	int mode = es->set->styles[es->active_style].logo;
-	bool stinger = mode == LOGO_SPIN, team = mode == LOGO_TEAM;
+	bool stinger = mode == LOGO_STING, team = mode == LOGO_TEAM;
 	if (mode == LOGO_OPT && !es->logo_all)
 		return;
 
@@ -206,7 +204,7 @@ static void draw_logos(struct esports *es, float t, uint32_t cx, uint32_t cy)
 		return;
 
 	float k = clamp01((t - in) / 0.15f);
-	float h = (float)cy * es->logo_size * (0.6f + 0.4f * k + 0.15f * sinf(k * (float)M_PI));
+	float h = (float)cy * es->logo_size * (0.92f + 0.08f * k);
 	float x = (float)cx * 0.5f, y = (float)cy * 0.5f;
 
 	gs_blend_state_push();
@@ -214,11 +212,10 @@ static void draw_logos(struct esports *es, float t, uint32_t cx, uint32_t cy)
 	gs_blend_function(GS_BLEND_SRCALPHA, GS_BLEND_INVSRCALPHA);
 	if (team) {
 		float dx = es->dir.x * 0.45f * (float)cy, dy = es->dir.y * 0.45f * (float)cy;
-		draw_image(es, &es->logo[0], x - dx, y - dy, h * 0.8f, alpha, 0.0f);
-		draw_image(es, es->logo[1].texture ? &es->logo[1] : &es->logo[0], x + dx, y + dy, h * 0.8f, alpha,
-			   0.0f);
+		draw_image(es, &es->logo[0], x - dx, y - dy, h * 0.8f, alpha);
+		draw_image(es, es->logo[1].texture ? &es->logo[1] : &es->logo[0], x + dx, y + dy, h * 0.8f, alpha);
 	} else {
-		draw_image(es, &es->logo[0], x, y, h, alpha, stinger ? (k - 1.0f) * (float)M_PI : 0.0f);
+		draw_image(es, &es->logo[0], x, y, h, alpha);
 	}
 	gs_blend_state_pop();
 }
@@ -366,8 +363,8 @@ static void es_defaults(obs_data_t *s)
 {
 	obs_data_set_default_int(s, "style", 0);
 	obs_data_set_default_int(s, "easing", 2);
-	obs_data_set_default_int(s, "color1", 0xFFFFC800);
-	obs_data_set_default_int(s, "color2", 0xFF8000FF);
+	obs_data_set_default_int(s, "color1", 0xFFFFFFFF);
+	obs_data_set_default_int(s, "color2", 0xFF1E1E1E);
 	obs_data_set_default_double(s, "angle", 0.0);
 	obs_data_set_default_double(s, "glow", 2.0);
 	obs_data_set_default_double(s, "logo_size", 35.0);
