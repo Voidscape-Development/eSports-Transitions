@@ -1,47 +1,47 @@
-# eSports Style
+# eSports Transitions
 
-An OBS Studio transition plugin with broadcast-style eSports effects. It adds two transitions: **eSports Style** for scene changes and **eSports Replay** for replays and highlights.
+An OBS Studio transition plugin with clean, minimal broadcast transitions: flat panels, hairline accent lines and smooth motion. It adds two transitions: **eSports Style** for scene changes and **eSports Replay** for replays and highlights.
 
 ## eSports Style
 
 | Style | Description |
 |---|---|
-| Slash Wipe | Diagonal cut with a glowing edge |
-| Chevron Push | Arrow chevrons sweep across, revealing the next scene |
-| Hex Grid Reveal | Honeycomb cells pop in from the center |
-| Shard Shatter | Old scene breaks into triangles that fly away |
-| Stripe Stinger | Team-colored bands slide in and out |
-| RGB Split Glitch | Channel split, block displacement and scanlines |
-| Datamosh Melt | Columns drip and smear into the next scene |
-| Digital Dissolve | Pixelated block dissolve with glowing edges |
-| Speed Lines Zoom | Zoom punch with radial blur and speed lines |
-| Light Sweep Flash | Light bar sweep with a white flash cut |
-| Shockwave Ripple | Distortion ring expanding from the center |
-| Split Doors (VS Slam) | Two panels slam shut with screen shake, then open |
-| Logo Stinger | Layered color wipes with a spinning logo |
+| Line Wipe | Straight wipe led by a thin accent line |
+| Chevron Panel | Solid chevron panel sweeps across, hiding the cut |
+| Hex Reveal | Hexagon cells grow in from the center |
+| Shard Drift | Old scene breaks into triangles that drift away |
+| Staggered Bands | Flat bands slide in and out in a stagger |
+| Slice Slide | Slices push out in alternating directions as the next scene follows |
+| Wave Wipe | Wipe with a gently curved edge and accent line |
+| Dot Grid | Grid of dots grows into the next scene |
+| Scale Fade | Subtle zoom with a crossfade |
+| Soft Wipe | Wide feathered wipe |
+| Circle Reveal | Expanding circle with an accent ring |
+| Split Doors | Two flat panels close on an accent seam, then open |
+| Logo Stinger | Layered flat wipes with your logo |
 | Panel Cascade | Vertical panels drop in like dominoes |
-| Card Flip | 3D scoreboard-style card flip |
-| Circuit Trace | Glowing circuit lines grow, then cells fill with the next scene |
+| Card Flip | 3D card flip on a flat background |
+| Square Grid | Grid of squares grows into the next scene |
 | Team Split | Diagonal split in both team colors with both team logos |
-| Countdown Bars | Ready-up style segmented timer ticks down before the cut |
-| Kill-feed Slide | Angled banners stack in and push the scene out |
+| Progress Line | Scene dims while a thin line fills, then cuts |
+| Bar Stack | Flat bars stack in and push the scene out |
 | Random | Picks a different style each time |
 
 ## eSports Replay
 
 | Style | Description |
 |---|---|
-| Rewind Scrub | VHS-style tracking, roll and noise with a blinking ◀◀ icon |
-| Slow-Mo Freeze | Scene freezes, desaturates and vignettes, then bursts into the replay with a color flash |
-| Replay Badge Wipe | Angled banner sweeps across, pausing mid-screen with your logo (e.g. a REPLAY badge) |
-| Lens Focus Pull | Blur out with light leaks, replay comes into focus |
-| Camera Shutter | Iris blades close in team colors, flash, then open on the replay |
-| Frame Strip | Scene shrinks into a film strip frame that slides to the next frame |
-| Instant Replay Box | Scene shrinks into a glowing corner box while the replay fills the screen |
-| Spotlight Burst | Spotlight closes in, then bursts open with rays |
-| Highlight Reel Spin | Scenes spin past on a reel and lock onto the replay |
-| Fast-Forward Return | Directional speed blur, streaks and a ▶▶ icon back to live |
-| Live Snap | Red LIVE pulse rings and dot, glitch cut, red border flash |
+| Rewind Push | Scene pushes backwards with a small ◀◀ icon |
+| Freeze Fade | Scene freezes and desaturates, then fades into the replay |
+| Badge Wipe | Flat banner sweeps across, pausing mid-screen with your logo (e.g. a REPLAY badge) |
+| Focus Pull | Blur out, replay comes into focus |
+| Aperture | Flat iris blades close and open on the replay |
+| Card Slide | Scene shrinks into a rounded card that slides to the next |
+| Picture-in-Picture | Scene shrinks into a corner box while the replay fills the screen |
+| Iris | Circle closes, then opens on the replay |
+| Vertical Reel | Scenes scroll past vertically and settle on the replay |
+| Fast-Forward Return | Directional motion blur with a small ▶▶ icon back to live |
+| Live Dot | Crossfade with a red LIVE dot and thin red border |
 | Random | Picks a different style each time |
 
 ## Settings
@@ -50,8 +50,8 @@ Both transitions share the same settings (Team 2 Logo is eSports Style only).
 
 
 - **Style** and **Easing** (Linear, Smooth, Snappy, Ease Out)
-- **Primary / Secondary Color** (team colors)
-- **Direction** (angle for directional styles) and **Edge Glow**
+- **Primary / Secondary Color** (accent and panel colors; defaults are white and charcoal)
+- **Direction** (angle for directional styles) and **Accent Line Width** (0 hides the lines)
 - **Logo Image**, **Team 2 Logo** (Team Split), **Logo Size** and **Show Logo On Every Style** (always shown on Split Doors, Logo Stinger and Team Split)
 - **Sound Effect** and **Sound Volume** (played at transition start)
 
